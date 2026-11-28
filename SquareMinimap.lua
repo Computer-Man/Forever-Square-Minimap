@@ -81,6 +81,137 @@ local function RefreshIcons()
 end
 
 -- --------------------------------------------------------------------------
+-- Rubber Band Added Code: Start
+-- --------------------------------------------------------------------------
+local SLOT_GAP = 1
+local RING_SIZE = 27
+local EDGE_IN, EDGE_OUT, EDGE_MIN, EDGE_MAX, EDGE_SIZE, EDGE_GAP = 6, 24, 20, 50, 31, 5
+local lastW, lastH = Minimap:GetSize()
+
+local function LibIcons()
+    local lib = LibStub and LibStub("LibDBIcon-1.0", true)
+    local own = {}
+    if lib and type(lib.objects) == "table" then
+        for _, button in pairs(lib.objects) do own[button] = true end
+    end
+    return own
+end
+
+local function OnEdge(x, y, halfW, halfH)
+    local round = math.sqrt(x * x + y * y) - (halfW + halfH) / 2
+    local square = max(math.abs(x) - halfW, math.abs(y) - halfH)
+    return (round >= -EDGE_IN and round <= EDGE_OUT) or (square >= -EDGE_IN and square <= EDGE_OUT)
+end
+
+local function Anchored(frame)
+    if frame:GetParent() ~= Minimap or not frame:IsShown() or frame:GetNumPoints() ~= 1 then return false end
+    local point, rel, relPoint = frame:GetPoint(1)
+    return point == "CENTER" and rel == Minimap and relPoint == "CENTER"
+end
+
+local function IsOtherIcon(frame, lib)
+    local name = frame.GetName and frame:GetName()
+    if lib[frame] or (ns.MinimapButton and frame == ns.MinimapButton.button)
+        or (name and name:find("^ForeverSquareMinimap"))
+        or (frame.IsForbidden and frame:IsForbidden())
+        or (frame.IsProtected and frame:IsProtected())
+        or not Anchored(frame) then return false end
+    local size = max(frame:GetWidth(), frame:GetHeight())
+    return size >= EDGE_MIN and size <= EDGE_MAX
+end
+
+local function ToTrack(x, y, hw, hh)
+    local ax, ay = math.abs(x) / hw, math.abs(y) / hh
+    if ay >= ax then
+        local px = x / ay
+        if y > 0 then return px + hw end
+        return 2 * hw + 2 * hh + (hw - px)
+    end
+    local py = y / ax
+    if x > 0 then return 2 * hw + (hh - py) end
+    return 4 * hw + 2 * hh + (py + hh)
+end
+
+local function Slots(hw, hh)
+    local step = RING_SIZE + SLOT_GAP
+    local slots = {}
+    local sides = {
+        { 2 * hw, function(d) return d - hw, hh end },
+        { 2 * hh, function(d) return hw, hh - d end },
+        { 2 * hw, function(d) return hw - d, -hh end },
+        { 2 * hh, function(d) return -hw, d - hh end },
+    }
+    local start = 0
+    for _, side in ipairs(sides) do
+        local length, at = side[1], side[2]
+        local reach = floor(length / 2 / step)
+        for k = -reach, reach do
+            local d = length / 2 + k * step
+            local x, y = at(d)
+            slots[#slots + 1] = { t = start + d, x = x, y = y }
+        end
+        start = start + length
+    end
+    return slots, start
+end
+
+local function FitIcons(w, h)
+    if not (w and h and w > 0 and h > 0) or IsMouseButtonDown("LeftButton") then return end
+    local oldW, oldH = lastW, lastH
+    lastW, lastH = w, h
+    local hw, hh = w / 2 + EDGE_GAP, h / 2 + EDGE_GAP
+    local lib = LibIcons()
+    local icons = {}
+    for _, frame in ipairs({ Minimap:GetChildren() }) do
+        local fixed = (lib[frame] or (ns.MinimapButton and frame == ns.MinimapButton.button)) and Anchored(frame)
+        if fixed or IsOtherIcon(frame, lib) then
+            local _, _, _, ox, oy = frame:GetPoint(1)
+            local s = frame:GetScale()
+            local x, y = (ox or 0) * s, (oy or 0) * s
+            if (x ~= 0 or y ~= 0) and (fixed or OnEdge(x, y, w / 2, h / 2) or (oldW and oldH and OnEdge(x, y, oldW / 2, oldH / 2))) then
+                icons[#icons + 1] = { frame = frame, t = ToTrack(x, y, hw, hh), ox = ox or 0, oy = oy or 0, s = s,
+                    scale = fixed and s or EDGE_SIZE / max(frame:GetWidth(), frame:GetHeight()) }
+            end
+        end
+    end
+    if #icons == 0 then return end
+    local slots, perimeter = Slots(hw, hh)
+    for _ = 1, #icons do
+        local bestIcon, bestSlot, bestD
+        for _, icon in ipairs(icons) do
+            if not icon.slot then
+                for _, slot in ipairs(slots) do
+                    if not slot.taken then
+                        local d = math.abs(icon.t - slot.t) % perimeter
+                        d = min(d, perimeter - d)
+                        if not bestD or d < bestD then bestIcon, bestSlot, bestD = icon, slot, d end
+                    end
+                end
+            end
+        end
+        if not bestIcon then break end
+        bestIcon.slot, bestSlot.taken = bestSlot, true
+    end
+    for _, icon in ipairs(icons) do
+        local slot = icon.slot
+        if slot then
+            local nx, ny = slot.x / icon.scale, slot.y / icon.scale
+            if math.abs(icon.s - icon.scale) > 0.001 or math.abs(icon.ox - nx) > 0.5 or math.abs(icon.oy - ny) > 0.5 then
+                icon.frame:SetScale(icon.scale)
+                icon.frame:ClearAllPoints()
+                icon.frame:SetPoint("CENTER", Minimap, "CENTER", nx, ny)
+            end
+        end
+    end
+end
+
+Minimap:HookScript("OnSizeChanged", function(_, w, h) FitIcons(w, h) end)
+C_Timer.NewTicker(1, function() FitIcons(Minimap:GetSize()) end)
+-- --------------------------------------------------------------------------
+-- Rubber Band Added Code: End
+-- --------------------------------------------------------------------------
+
+-- --------------------------------------------------------------------------
 -- Size
 -- --------------------------------------------------------------------------
 local LayoutButtons, ApplyBorder, ThemeInset, AnchorTopRight   -- defined further down, needed here already
