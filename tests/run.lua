@@ -44,7 +44,9 @@ local function close(a, b) return type(a) == "number" and math.abs(a - b) < 1e-6
 local slash = function(msg) SlashCmdList["FOREVERSQUAREMINIMAP"](msg) end
 
 M.Fire("ADDON_LOADED", ADDON)
+local loginTimersFrom = #M.timers + 1
 M.Fire("PLAYER_LOGIN")
+local loginTimersTo = #M.timers
 
 section("Shape and start")
 check("GetMinimapShape", GetMinimapShape(), "SQUARE")
@@ -498,6 +500,38 @@ local r = M.iconRefreshes
 slash("size 220")
 check("icons refreshed", M.iconRefreshes > r, true)
 check("radius unchanged", LibStub("LibDBIcon-1.0").radius, 5)
+
+section("Buttons of other addons follow the edge")
+local function button(name, size, x, y)
+    local b = CreateFrame("Button", name, Minimap)
+    b:SetSize(size, size)
+    b:SetPoint("CENTER", Minimap, "CENTER", x, y)
+    return b
+end
+local function offset(b) local _, _, _, x, y = b:GetPoint(1); return x, y end
+LibStub("LibDBIcon-1.0").objects = { Lib = button("TestLibButton", 31, 120, 0) }
+local foreign = button("TestForeignButton", 31, 120, 30)     -- 10 px past the 220 edge
+local pin = button("TestMapPin", 12, 115, 0)                 -- a map pin, not a button
+local inside = button("TestInsideButton", 31, 40, 20)
+local corner = button("TestCornerButton", 31, 90, 90)          -- inside the corner, on a round ring
+slash("size 300")
+local fx, fy = offset(foreign)
+check("foreign button: same distance past the new edge", fx, 160)
+check("foreign button: same direction", fy, 40)
+check("LibDBIcon button left to LibDBIcon", (offset(M.byName.TestLibButton)), 120)
+check("map pin untouched", (offset(pin)), 115)
+check("button inside the map untouched", (offset(inside)), 40)
+check("corner button inside the square map untouched", (offset(corner)), 90)
+-- An addon loaded after us: its button on the client's round map (140 in the mock), at 45 degrees.
+local late = button("TestLateButton", 31, 60, 60)            -- radius 84.9, 14.9 past
+for i = loginTimersFrom, loginTimersTo do M.timers[i]() end
+local lx, ly = offset(late)
+check("late button moved to the corner", math.abs(lx - (150 + math.sqrt(7200) - 70)) < 1e-6, true)
+check("late button keeps 45 degrees", close(lx, ly), true)
+check("button already on the edge stays", (offset(foreign)), 160)
+for _, b in ipairs({ M.byName.TestLibButton, foreign, pin, inside, corner, late }) do b:Hide() end
+LibStub("LibDBIcon-1.0").objects = nil
+slash("size 220")
 
 section("Dragging the corner")
 local grip = M.byName["ForeverSquareMinimapGrip"]

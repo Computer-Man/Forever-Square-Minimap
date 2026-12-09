@@ -80,6 +80,61 @@ local function RefreshIcons()
     end
 end
 
+-- Buttons addons place themselves (not LibDBIcon) are put once at the edge of
+-- the map as it is then, and nobody tells them it grew. When the size changes,
+-- every such button on the old edge moves out with it, keeping its direction
+-- and its distance to the edge. Idea from Pull Request #2 (rubber_band_).
+local nativeSize                         -- the client's own map width, before our first resize
+local EDGE_INSIDE, EDGE_OUTSIDE = 6, 24  -- what still counts as "on the edge"
+local BUTTON_MIN, BUTTON_MAX = 20, 50    -- map pins are smaller, panels bigger
+
+local function IsForeignButton(frame, libButtons)
+    -- Forbidden first: any other method call on a forbidden frame errors.
+    if (frame.IsForbidden and frame:IsForbidden())
+        or libButtons[frame] or frame == ns.MinimapButton.button or not frame:IsShown()
+        or (frame.IsProtected and frame:IsProtected())
+        or frame:GetNumPoints() ~= 1 then return false end
+    local point, rel, relPoint = frame:GetPoint(1)
+    local size = max(frame:GetWidth(), frame:GetHeight())
+    return point == "CENTER" and rel == Minimap and relPoint == "CENTER"
+        and size >= BUTTON_MIN and size <= BUTTON_MAX
+end
+
+-- How far past the edge of a map of this size the point lies (negative:
+-- inside), or nil if it is not near the edge. With round, a round ring
+-- counts as well: that is where addons put their buttons on the client's
+-- round map; on our square map it would catch buttons inside the corners.
+local function PastEdge(x, y, size, round)
+    local half = size / 2
+    local square = max(math.abs(x), math.abs(y)) - half
+    for _, d in ipairs({ square, round and math.sqrt(x * x + y * y) - half or square }) do
+        if d >= -EDGE_INSIDE and d <= EDGE_OUTSIDE then return d end
+    end
+end
+
+-- stranded: only buttons not on the new edge either (the size is not known
+-- for sure, so a button already there stays).
+local function FollowEdge(oldSize, newSize, stranded)
+    if not oldSize or math.abs(newSize - oldSize) < 1 then return end
+    local lib = LibStub and LibStub("LibDBIcon-1.0", true)
+    local libButtons = {}
+    for _, button in pairs(lib and lib.objects or {}) do libButtons[button] = true end
+    for _, frame in ipairs({ Minimap:GetChildren() }) do
+        if IsForeignButton(frame, libButtons) then
+            local _, _, _, ox, oy = frame:GetPoint(1)
+            local scale = frame:GetScale()
+            local x, y = (ox or 0) * scale, (oy or 0) * scale
+            local past = PastEdge(x, y, oldSize, oldSize == nativeSize)
+            if past and (x ~= 0 or y ~= 0) and not (stranded and PastEdge(x, y, newSize)) then
+                -- Same direction, same distance past the new square edge.
+                local k = (newSize / 2 + past) / max(math.abs(x), math.abs(y))
+                frame:ClearAllPoints()
+                frame:SetPoint("CENTER", Minimap, "CENTER", ox * k, oy * k)
+            end
+        end
+    end
+end
+
 -- --------------------------------------------------------------------------
 -- Size
 -- --------------------------------------------------------------------------
@@ -107,7 +162,10 @@ local function ApplySize(size)
     size = max(CONFIG.minSize, min(CONFIG.maxSize, floor(size + 0.5)))
     ns.DB().size = size
     local drawn = DrawnSize()
+    local before = Minimap:GetWidth()
+    nativeSize = nativeSize or before
     Minimap:SetSize(drawn, drawn)
+    FollowEdge(before, drawn)
     AnchorTopRight()
 
     RedrawMap()
@@ -586,7 +644,11 @@ events:SetScript("OnEvent", function()
 
     -- Icons need a moment until every addon has registered its button.
     -- LibDBIcon waits for the same reason.
-    C_Timer.After(2, RefreshIcons)
+    -- Addons loaded after us put their buttons on the client's own edge.
+    C_Timer.After(2, function()
+        RefreshIcons()
+        FollowEdge(nativeSize, Minimap:GetWidth(), true)
+    end)
 
     -- Labels once a second. OnUpdate rather than zone events: setting a font
     -- string once a second costs nothing, and the column is rebuilt only
