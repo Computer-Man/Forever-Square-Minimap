@@ -5,7 +5,7 @@
 ## Notes-esES: Un minimapa cuadrado. Mantén Ctrl y arrastra su esquina inferior izquierda para cambiar su tamaño.
 ## Notes-esMX: Un minimapa cuadrado. Mantén Ctrl y arrastra su esquina inferior izquierda para cambiar su tamaño.
 ## Notes-frFR: Une minicarte carrée. Maintenez Ctrl et faites glisser son coin inférieur gauche pour la redimensionner.
-## Version: 1.17.2
+## Version: 1.18.0
 ## X-Curse-Project-ID: 1714152
 ## IconTexture: Interface\Icons\INV_Misc_Map_01
 ## AddonCompartmentFunc: ForeverSquareMinimap_OnAddonCompartmentClick
