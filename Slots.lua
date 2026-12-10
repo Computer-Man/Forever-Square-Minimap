@@ -1,35 +1,35 @@
 --[[---------------------------------------------------------------------------
-Slots.lua -- optional fixed slots around the edge of the map for the buttons
-on it, and optionally one size for them. Both are off by default; with both
-off this file does nothing and the buttons behave as before.
+Slots.lua -- optional fixed places round the edge of the map for the buttons
+of addons, and optionally one size for them. Both are off by default; with
+both off this file does nothing and the buttons behave as before.
 
 Slots: the buttons of addons (LibDBIcon's and the ones addons place
-themselves) sit in slots on the edge of the
-square map, like the buttons of an action bar. The slots of a side start in
-the middle of that side and go outwards, a quarter of RING_SIZE + SLOT_GAP
-apart; what is left over at a corner stays empty. Every button takes the nearest free
-slot to where it is, and its place along the edge is saved in the profile
-under its name, so after a reload each button is back in its slot. Dragging
-a button drops it into the nearest slot, and how much it covers a neighbour
-there decides the rest:
-  covering most of a button (within a quarter step of its slot): the two swap;
-  covering a little (a quarter of a button or less): it moves to the nearest
-  clear place, nothing else moves;
-  covering half or so, or a little with no clear place near: the neighbours
-  are pushed aside along their side, no further than needed, so all stay
-  shoulder to shoulder, down the row until a gap takes it up.
-A push never goes into a corner or round to another side, and when it cannot
-be done the button goes back where it came from.
+themselves) sit in slots on the edge of the square map, like the buttons of
+an action bar. The slots of a side start in the middle of that side and go
+outwards, a quarter of a button apart; what is left over at a corner stays
+empty. A button takes the nearest free slot to where it is, and its place
+along the edge is saved in the profile under its name, so after a reload it
+is back in its slot.
+
+A button can be dragged anywhere. Let go, it goes to the nearest slot, and how
+far it covers a neighbour there decides the rest:
+  nearly all of it (a quarter of a button off or less): the two swap;
+  a little (a quarter of a button): the nearest clear place, nothing else
+    moves;
+  half a button or so, or a little with no clear place near: the neighbours
+    are pushed aside along their side, no further than needed, so all stay
+    shoulder to shoulder; down the row until a gap takes it up.
+A push never goes into a corner or round to another side. When it cannot be
+done, or the button was let go far from any slot, it goes back.
 
 There is no timer. Buttons are picked up when the world loads, when an addon
-loads, when LibDBIcon creates a button, and when the settings are changed.
-An addon that moves its button later is put back at once by a hook on that
-button's SetPoint. LibDBIcon's own saved angle is never touched, so turning
-slots off gives the old positions back.
+loads, when LibDBIcon creates a button and when the settings change. An addon
+that moves its button later is put back at once by a hook on its SetPoint.
+LibDBIcon's saved angle is never touched, so turning slots off gives the old
+places back.
 
-Size: addon buttons that place themselves (LibDBIcon's are 31 already) are
-scaled to the size of LibDBIcon's. Turning it off gives them their own scale
-back.
+Size: buttons that addons place themselves (LibDBIcon's are 31 already) are
+scaled to LibDBIcon's size. Turning it off gives them their own scale back.
 -----------------------------------------------------------------------------]]
 
 local ADDON, ns = ...
@@ -42,13 +42,12 @@ local RING_SIZE = 27    -- the gold ring is smaller than the button's frame
 local SLOT_GAP = 1      -- what you see between two rings
 local STEP = RING_SIZE + SLOT_GAP
 local CORNER_KEEP = STEP / 2   -- a push stops this far from a corner
-local EDGE_GAP = 5      -- from the edge of the map to the middle of a button's row
-local SNAP_RANGE = 20   -- a button let go this close to a slot goes into it
+local EDGE_GAP = 5      -- from the edge of the map to the middle of a button
+local SNAP_RANGE = 20   -- a button let go this close to a slot goes to it
 
-local tracked = {}      -- button -> { key =, lib =, own =, base =, home =, slot = }
-local hooked = {}
+local tracked = {}      -- button -> { key =, lib =, foreign =, base =, home =, slot =, from = }
 local dragging = {}
-local session = {}      -- places of buttons without a name: kept until reload
+local session = {}      -- places of buttons without a name, until the next reload
 local placing = false
 local pending = false
 local nextAnon = 0
@@ -59,7 +58,7 @@ local function Lib() return LibStub and LibStub("LibDBIcon-1.0", true) end
 local function SlotsOn() return DB().slotButtons and true or false end
 local function SizeOn() return DB().sizeButtons and true or false end
 
--- Where a button's place along the edge is kept: 0..1 round the map.
+-- A button's place along the edge, as a part of the way round the map (0 to 1).
 local function Saved(key)
     if key:find("^anon:") then return session[key] end
     local places = DB().slotPlaces
@@ -73,15 +72,17 @@ local function Save(key, fraction)
     db.slotPlaces[key] = fraction
 end
 
--- Geometry ----------------------------------------------------------------------------
--- The edge is a rectangle round the middle of the map, a little off it.
+-- --------------------------------------------------------------------------
+-- Geometry
+-- --------------------------------------------------------------------------
+-- The edge the slots lie on: a rectangle round the middle of the map, a little off it.
 local function Half()
     local reach = ns.api.Reach()
     return Minimap:GetWidth() / 2 + EDGE_GAP + reach, Minimap:GetHeight() / 2 + EDGE_GAP + reach
 end
 
--- A point of the edge by how far along it is, starting at the middle of the
--- top side and going clockwise (top, right, bottom, left).
+-- The four sides, clockwise from the top: its length, and the point at a
+-- distance along it (from the middle of the map).
 local function Sides(hw, hh)
     return {
         { 2 * hw, function(d) return d - hw, hh end },
@@ -105,7 +106,6 @@ local function ToTrack(x, y, hw, hh)
 end
 
 local function BuildSlots(hw, hh)
-    -- A quarter step apart: a button can sit between two whole-step places.
     local step = STEP / 4
     local slots, start = {}, 0
     for index, side in ipairs(Sides(hw, hh)) do
@@ -134,7 +134,9 @@ local function Position(frame)
     return (x * scale - mx * mapScale) / mapScale, (y * scale - my * mapScale) / mapScale
 end
 
--- Placing -------------------------------------------------------------------------------
+-- --------------------------------------------------------------------------
+-- Placing
+-- --------------------------------------------------------------------------
 local function Place(frame, slot)
     local scale = frame:GetScale()
     placing = true
@@ -157,7 +159,7 @@ local function Rescale(frame, scale)
 end
 
 local function ApplySize(frame, info)
-    if not info.own then return end
+    if not info.foreign then return end
     if SizeOn() then
         info.base = info.base or frame:GetScale()
         local biggest = max(frame:GetWidth(), frame:GetHeight())
@@ -168,19 +170,28 @@ local function ApplySize(frame, info)
     end
 end
 
--- Back to where the button was before we took it, for buttons that place
--- themselves. LibDBIcon puts its own back with a refresh.
+-- Back to where the button was before we took it. LibDBIcon's buttons and
+-- ours put themselves back (see Apply). The map may have grown or shrunk
+-- since: the button keeps its direction and its distance past the edge, as
+-- in FollowEdge.
 local function Restore(frame, info)
     info.slot = nil
     if not info.home then return end
+    local x, y, half = unpack(info.home)
+    local far = max(math.abs(x), math.abs(y))
+    if far > 0 then
+        local k = (Minimap:GetWidth() / 2 + far - half) / far
+        x, y = x * k, y * k
+    end
     local scale = frame:GetScale()
     placing = true
     frame:ClearAllPoints()
-    frame:SetPoint("CENTER", Minimap, "CENTER", info.home[1] / scale, info.home[2] / scale)
+    frame:SetPoint("CENTER", Minimap, "CENTER", x / scale, y / scale)
     placing = false
 end
 
--- Every button, the one nearest to a free slot first, takes that slot.
+-- Every button takes the free slot nearest to its place; the one nearest to
+-- a slot goes first.
 function Slots.Relayout()
     if not SlotsOn() then return end
     local hw, hh = Half()
@@ -215,7 +226,7 @@ function Slots.Relayout()
         end
         if not bestIcon then break end
         bestIcon.slot, bestSlot.taken = bestSlot, true
-        -- Slots are close together: the ones this button covers are out.
+        -- The slots this button covers are no longer free.
         for _, slot in ipairs(slots) do
             if Apart(slot, bestSlot) < STEP - 0.5 then slot.blocked = true end
         end
@@ -229,11 +240,10 @@ function Slots.Relayout()
     end
 end
 
--- Dragging --------------------------------------------------------------------------------
--- A dragged button is free: it can go anywhere on the map. Let go within
--- SNAP_RANGE of a slot, it goes into that slot, and the button that was
--- there takes the slot this one came from. Let go anywhere else, it goes
--- back where it came from.
+-- --------------------------------------------------------------------------
+-- Dragging
+-- --------------------------------------------------------------------------
+-- A dragged button is free to go anywhere; the cursor holds it.
 local function Follow(frame)
     local x, y = GetCursorPosition()
     local scale = frame:GetEffectiveScale()
@@ -243,20 +253,20 @@ local function Follow(frame)
     placing = false
 end
 
--- Whoever else moves the button while it is dragged (LibDBIcon holds it to
--- the edge, other addons do their own thing), the cursor wins: the driver
--- puts it back under the cursor, and the SetPoint hook does the same the
--- moment someone else moves it. The driver only runs during a drag.
+-- If an addon moves the button while it is dragged (LibDBIcon holds it to
+-- the edge) the cursor still wins: the SetPoint hook puts it back at once,
+-- and this frame keeps it there. It only runs during a drag.
 local driver = CreateFrame("Frame")
 local function StopDriver() driver:SetScript("OnUpdate", nil) end
 local function StartDriver(frame)
     driver:SetScript("OnUpdate", function() Follow(frame) end)
 end
 
--- The button lands on target; the buttons beside it on that side are pushed
--- away only as far as it takes to clear it. A side that cannot take its push
--- (the chain would reach a corner) makes the button move away from that
--- side instead, until it fits. Nothing fits: false, and it goes back.
+-- Puts the button on the slot target, or beside it. A little over a neighbour
+-- it takes the nearest clear place. Otherwise the buttons next to it on that
+-- side are pushed away, each only as far as it takes to clear it, and so on
+-- down the row. A side whose push would reach a corner stays where it is, and
+-- the button moves away from it until it fits. Nothing fits: false.
 local function PlaceAmong(frame, info, target, hw, hh, perimeter)
     local sides = Sides(hw, hh)
     local length = sides[target.side][1]
@@ -314,20 +324,15 @@ local function PlaceAmong(frame, info, target, hw, hh, perimeter)
         return moves
     end
 
-    local p = target.d
-    local left, right
-    local pace = STEP / 4
-    -- A little over a neighbour: the nearest clear place, no push.
-    local nearest = STEP
-    for _, button in ipairs(along) do nearest = min(nearest, math.abs(button.d - p)) end
+    local p, pace = target.d, STEP / 4
+    local nearest, away = STEP, 1
+    for _, button in ipairs(along) do
+        if math.abs(button.d - p) < nearest then
+            nearest, away = math.abs(button.d - p), button.d > p and -1 or 1
+        end
+    end
     for _, slot in ipairs(covering) do nearest = min(nearest, Apart(slot, target)) end
     if STEP - nearest > 0.5 and STEP - nearest <= pace + 0.5 then
-        local away = 1
-        for _, button in ipairs(along) do
-            if math.abs(button.d - p) == nearest or math.abs(math.abs(button.d - p) - nearest) < 0.01 then
-                away = button.d > p and -1 or 1
-            end
-        end
         for shift = pace, STEP, pace do
             for _, direction in ipairs({ away, -away }) do
                 local q = p + direction * shift
@@ -341,8 +346,8 @@ local function PlaceAmong(frame, info, target, hw, hh, perimeter)
             end
         end
     end
-    for _ = 1, 200 do
-        if p < low or p > high or not Clear(p) then return false end
+    local left, right
+    while p >= low and p <= high and Clear(p) do
         left, right = Left(p), Right(p)
         if left and right then break end
         if not left and not right then return false end
@@ -357,6 +362,7 @@ local function PlaceAmong(frame, info, target, hw, hh, perimeter)
     return true
 end
 
+-- Let go: swap, nudge, push or back (see the top of the file).
 local function Drop(frame)
     local info = tracked[frame]
     local x, y = Position(frame)
@@ -388,17 +394,17 @@ local function Drop(frame)
     Slots.Relayout()
 end
 
--- Picking buttons up ------------------------------------------------------------------------
-local function Track(frame, key, lib, own)
+-- --------------------------------------------------------------------------
+-- Picking buttons up
+-- --------------------------------------------------------------------------
+local function Track(frame, key, lib, foreign)
     if tracked[frame] then return end
-    local info = { key = key, lib = lib, own = own }
-    if own then
+    local info = { key = key, lib = lib, foreign = foreign }
+    if foreign then
         local x, y = Position(frame)
-        if x then info.home = { x, y } end
+        if x then info.home = { x, y, Minimap:GetWidth() / 2 } end
     end
     tracked[frame] = info
-    if hooked[frame] then return end
-    hooked[frame] = true
     hooksecurefunc(frame, "SetPoint", function(self)
         if placing or not SlotsOn() then return end
         if dragging[self] then return Follow(self) end
@@ -406,13 +412,15 @@ local function Track(frame, key, lib, own)
         if slot then Place(self, slot) end
     end)
     -- A button its addon never made draggable can be dragged too.
-    if not frame:GetScript("OnDragStart") and frame.RegisterForDrag then frame:RegisterForDrag("LeftButton") end
+    if not frame:GetScript("OnDragStart") and frame.RegisterForDrag then
+        frame:RegisterForDrag("LeftButton")
+    end
     frame:HookScript("OnDragStart", function(self)
         if not SlotsOn() then return end
         dragging[self] = true
         tracked[self].from = tracked[self].slot and tracked[self].slot.t
-        -- LibDBIcon moves its button itself while it is dragged and saves
-        -- what it makes of that; the cursor does it here instead.
+        -- LibDBIcon moves its button itself while it is dragged, and saves
+        -- that; here the cursor does it.
         if tracked[self].lib and self:GetScript("OnUpdate") then self:SetScript("OnUpdate", nil) end
         if self.StopMovingOrSizing then self:StopMovingOrSizing() end
         StartDriver(self)
@@ -435,8 +443,8 @@ function Slots.Scan()
         Track(button, "lib:" .. name, true, false)
     end
     -- Our own button is an addon button like the rest.
-    local own = ns.MinimapButton.button
-    if own then Track(own, "frame:Forever Square Minimap", true, false) end
+    local mine = ns.MinimapButton.button
+    if mine then Track(mine, "frame:Forever Square Minimap", true, false) end
     for _, frame in ipairs(ns.ForeignButtons(libButtons)) do
         if not tracked[frame] then
             local name = frame:GetName()
@@ -454,17 +462,14 @@ function Slots.Apply()
     if SlotsOn() and not wasOn then DB().slotPlaces = nil end
     wasOn = SlotsOn()
     Slots.Scan()
+    if SlotsOn() then return end
     for frame, info in pairs(tracked) do
         ApplySize(frame, info)
-        if not SlotsOn() then Restore(frame, info) end
+        Restore(frame, info)
     end
-    if SlotsOn() then
-        Slots.Relayout()
-    else
-        local lib = Lib()
-        if lib and lib.SetButtonRadius then lib:SetButtonRadius(lib.radius or 5) end
-        ns.MinimapButton.Place()
-    end
+    local lib = Lib()
+    if lib and lib.SetButtonRadius then lib:SetButtonRadius(lib.radius or 5) end
+    ns.MinimapButton.Place()
 end
 
 -- Addons load one after the other and register their buttons late; one scan
