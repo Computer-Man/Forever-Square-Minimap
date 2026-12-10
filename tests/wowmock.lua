@@ -101,6 +101,7 @@ local function newWidget(name)
     function w:EnableMouse(v)    M.mouse[self._name or self] = v end
     function w:SetEnabled(v)     self._enabled = v and true or false end
     function w:IsEnabled()       return self._enabled ~= false end
+    function w:GetParent() return self._parent or self._createdIn end
     function w:SetParent(parent)
         self._parent = parent
         M.reparented[self._name or self] = parent and parent.GetName and parent:GetName()
@@ -118,6 +119,7 @@ function M.setBuild(v, i) M.build = { v, "0", "Jan 1 2026", i } end
 function CreateFrame(_, name, parent, _)
     if type(parent) == "table" and parent._fontString then error("Wrong object type for function", 2) end
     local f = newWidget(name)
+    f._createdIn = parent
     table.insert(M.frames, f)
     if name then M.byName[name] = f; _G[name] = f end
     return f
@@ -169,6 +171,13 @@ function GetCursorPosition() return M.state.cursor[1], M.state.cursor[2] end
 
 -- The minimap: remembers its size, positioned from a fixed top right corner.
 Minimap = newWidget("Minimap")
+function Minimap:GetChildren()
+    local children = {}
+    for _, f in ipairs(M.frames) do
+        if f:GetParent() == self then children[#children + 1] = f end
+    end
+    return unpack(children)
+end
 M.minimapRight, M.minimapTop = 1900, 800
 function Minimap:GetRight() return M.minimapRight end
 function Minimap:GetTop()   return M.minimapTop end
