@@ -3,8 +3,8 @@ local Widgets = {}
 ns.Widgets = Widgets
 local Style, L = ns.Style, ns.L
 
--- Flat controls of the options window, taken over from Forever Unit Frames
--- so both addons look and work alike. Every constructor except Button and
+-- Controls of the options window in the gold style (Options/Style.lua),
+-- the same in every Forever addon. Every constructor except Button and
 -- TextArea returns a 30 px row: label at the left, control at CONTROL_X,
 -- optional inherit marker / Reset button at the right edge. Rows expose
 -- Refresh() (re-read opts.get()) and SetEnabled(bool).
@@ -16,6 +16,9 @@ local LABEL_MAX_W = Widgets.CONTROL_X - LABEL_X - 12
 local DISABLED_ALPHA = 0.45
 local FONT = "Friz Quadrata"
 local ERROR_FLASH_SECONDS = 0.6
+local ROW_HOVER_ALPHA = 0.7
+local SLIDER_H, TRACK_H, FILL_H, KNOB_W, KNOB_H = 20, 8, 5, 11, 20
+local CHECK_SIZE, FIELD_H = 20, 22
 
 local function fontPath() return ns.Media.FontPath(FONT) end
 
@@ -77,7 +80,8 @@ Widgets.LABEL_MAX_W = LABEL_MAX_W
 local function newRow(parent, opts)
     local row = CreateFrame("Frame", nil, parent)
     row:SetHeight(Widgets.ROW_H)
-    row.hover = Style.Fill(row, "hover")
+    row.hover = Style.Slice(row, "RowHover")
+    row.hover:SetAlpha(ROW_HOVER_ALPHA)
     row.hover:Hide()
     row:EnableMouse(true)
     row:SetScript("OnEnter", showHover)
@@ -133,9 +137,8 @@ local function dimRow(row, on)
     if row.reset then row.reset:SetEnabled(on) end
 end
 
-local function controlBox(frame)
-    Style.Fill(frame, "control")
-    Style.Border(frame)
+local function controlBox(frame, art)
+    Style.Field(frame, art)
 end
 
 -- Slider --------------------------------------------------------------------
@@ -145,18 +148,29 @@ local function round(v, step) return math.floor(v / step + 0.5) * step end
 local function newSliderControl(row, opts, step)
     local s = CreateFrame("Slider", nil, row)
     s:SetOrientation("HORIZONTAL")
-    s:SetSize(Widgets.CONTROL_W - 70, 16)
+    s:SetSize(Widgets.CONTROL_W - 70, SLIDER_H)
     s:SetPoint("LEFT", row, "LEFT", Widgets.CONTROL_X, 0)
     s:SetMinMaxValues(opts.min, opts.max)
     s:SetValueStep(step)
     s:SetObeyStepOnDrag(true)
-    local track = s:CreateTexture(nil, "BACKGROUND")
-    track:SetColorTexture(unpack(Style.COLORS.control))
-    track:SetPoint("LEFT"); track:SetPoint("RIGHT"); track:SetHeight(4)
+    local track = CreateFrame("Frame", nil, s)
+    track:SetPoint("LEFT"); track:SetPoint("RIGHT"); track:SetHeight(TRACK_H)
+    track:SetFrameLevel(s:GetFrameLevel())
+    Style.Slice(track, "SliderTrack")
     -- Without a thumb texture a slider cannot be dragged.
-    s:SetThumbTexture(Style.TEXTURE)
+    s:SetThumbTexture(Style.ArtPath("SliderKnob"))
     local thumb = s:GetThumbTexture()
-    if thumb then thumb:SetSize(10, 16); thumb:SetVertexColor(unpack(Style.COLORS.accent)) end
+    if thumb then
+        local a = ns.GoldArt.SliderKnob
+        thumb:SetTexCoord(0, a.w / a.tw, 0, a.h / a.th)
+        thumb:SetSize(KNOB_W, KNOB_H)
+        -- The molten gold runs from the left end up to the knob.
+        local fill = CreateFrame("Frame", nil, track)
+        fill:SetPoint("LEFT", track, "LEFT", 2, 0)
+        fill:SetPoint("RIGHT", thumb, "CENTER")
+        fill:SetHeight(FILL_H)
+        Style.Slice(fill, "SliderFill", "ARTWORK")
+    end
     s:EnableMouseWheel(true)
     trackHover(row, s)
     return s
@@ -178,7 +192,7 @@ end
 
 local function newNumberBox(row, anchor)
     local e = CreateFrame("EditBox", nil, row)
-    e:SetSize(60, 20)
+    e:SetSize(60, FIELD_H)
     e:SetPoint("LEFT", anchor, "RIGHT", 10, 0)
     e:SetAutoFocus(false)
     -- An edit box refuses SetText until it has a font.
@@ -277,11 +291,9 @@ end
 -- box commits; ESC puts the stored value back. opts.set returning false
 -- (the value was refused) flashes the border and shows the stored value.
 
-local TEXT_INPUT_H = 20
-
 local function newTextBox(row, maxLetters)
     local e = CreateFrame("EditBox", nil, row)
-    e:SetSize(Widgets.CONTROL_W, TEXT_INPUT_H)
+    e:SetSize(Widgets.CONTROL_W, FIELD_H)
     e:SetPoint("LEFT", row, "LEFT", Widgets.CONTROL_X, 0)
     e:SetAutoFocus(false)
     e:SetFont(fontPath(), 12, "")
@@ -329,21 +341,21 @@ end
 
 -- Checkbox ------------------------------------------------------------------
 
-local CHECK_INSET = 4
+-- The art's own empty and ticked box; the ticked one lies over the empty one.
+local function artTexture(button, setter, getter, name)
+    local a = ns.GoldArt[name]
+    button[setter](button, Style.ArtPath(name))
+    local t = button[getter](button)
+    if t then t:SetTexCoord(0, a.w / a.tw, 0, a.h / a.th); t:SetAllPoints(button) end
+    return t
+end
 
 local function newCheckBox(row)
     local box = CreateFrame("CheckButton", nil, row)
-    box:SetSize(16, 16)
+    box:SetSize(CHECK_SIZE, CHECK_SIZE)
     box:SetPoint("LEFT", row, "LEFT", Widgets.CONTROL_X, 0)
-    controlBox(box)
-    box:SetCheckedTexture(Style.TEXTURE)
-    local check = box:GetCheckedTexture()
-    if check then
-        check:ClearAllPoints()
-        check:SetPoint("TOPLEFT", CHECK_INSET, -CHECK_INSET)
-        check:SetPoint("BOTTOMRIGHT", -CHECK_INSET, CHECK_INSET)
-        check:SetVertexColor(unpack(Style.COLORS.accent))
-    end
+    artTexture(box, "SetNormalTexture", "GetNormalTexture", "Check")
+    artTexture(box, "SetCheckedTexture", "GetCheckedTexture", "Checked")
     trackHover(row, box)
     return box
 end
@@ -493,8 +505,8 @@ local function createList()
     list:SetClampedToScreen(true)
     list:EnableMouse(true)
     list:EnableMouseWheel(true)
-    Style.Fill(list, "panel")
-    Style.Border(list)
+    Style.Tile(list, "NavBackground")
+    controlBox(list)
     list.scrollThumb = list:CreateTexture(nil, "ARTWORK")
     list.scrollThumb:SetColorTexture(unpack(Style.COLORS.accent))
     list.scrollThumb:SetWidth(2)
@@ -540,29 +552,16 @@ ns.On("PLAYER_REGEN_DISABLED", function() Widgets.CloseList() end)
 
 -- Dropdown ------------------------------------------------------------------
 
-local ARROW_WIDTHS = { 7, 5, 3, 1 }
-
--- The ▾ glyph is not in every game font, so the arrow is drawn from 1 px
--- lines of decreasing width.
-local function drawArrow(button)
-    for i, w in ipairs(ARROW_WIDTHS) do
-        local line = button:CreateTexture(nil, "ARTWORK")
-        line:SetColorTexture(unpack(Style.COLORS.text))
-        line:SetSize(w, 1)
-        line:SetPoint("CENTER", button, "RIGHT", -12, 2 - i)
-    end
-end
-
+-- The dropdown art carries the arrow.
 local function newDropdownButton(row)
     local b = CreateFrame("Button", nil, row)
-    b:SetSize(Widgets.CONTROL_W, 22)
+    b:SetSize(Widgets.CONTROL_W, FIELD_H)
     b:SetPoint("LEFT", row, "LEFT", Widgets.CONTROL_X, 0)
-    controlBox(b)
+    controlBox(b, "Dropdown")
     b.text = Style.Text(b, 12, "text")
     b.text:SetPoint("LEFT", b, "LEFT", 8, 0)
     b.text:SetPoint("RIGHT", b, "RIGHT", -24, 0)
     b.text:SetJustifyH("LEFT")
-    drawArrow(b)
     b:SetScript("OnEnter", function(self) Style.SetBorderColor(self, "accent") end)
     b:SetScript("OnLeave", function(self) Style.SetBorderColor(self, "border") end)
     trackHover(row, b)
@@ -709,23 +708,29 @@ end
 
 -- Button --------------------------------------------------------------------
 
-local function paintButton(button, hovered)
+local BUTTON_H = 24
+
+local function paintButton(button, hovered, pressed)
     if not button:IsEnabled() then
-        Style.Paint(button.text, "muted"); Style.SetBorderColor(button, "border")
-    elseif hovered then
-        Style.Paint(button.text, "accent"); Style.SetBorderColor(button, "accent")
-    else
-        Style.Paint(button.text, "text"); Style.SetBorderColor(button, "border")
+        button.skin:SetArt("Button")
+        Style.Paint(button.text, "muted"); Style.SetBorderColor(button, "muted")
+        return
     end
+    button.skin:SetArt(pressed and "ButtonPressed" or hovered and "ButtonHover" or "Button")
+    Style.Paint(button.text, hovered and "accent" or "text")
+    Style.SetBorderColor(button, "accent")
 end
 
 function Widgets.Button(parent, opts)
     local button = CreateFrame("Button", nil, parent)
-    button:SetSize(opts.width or 120, 24)
-    controlBox(button)
+    button:SetSize(opts.width or 120, BUTTON_H)
+    controlBox(button, "Button")
+    button:SetScript("OnMouseDown", function(self) if self:IsEnabled() then paintButton(self, true, true) end end)
+    button:SetScript("OnMouseUp", function(self) paintButton(self, self:IsMouseOver()) end)
     button.text = Style.Text(button, 12, "text")
     button.text:SetPoint("CENTER")
     button.text:SetText(opts.text)
+    paintButton(button, false)
     button:SetScript("OnClick", function() opts.onClick() end)
     button:SetScript("OnEnter", function(self) paintButton(self, true) end)
     button:SetScript("OnLeave", function(self) paintButton(self, false) end)
@@ -816,17 +821,36 @@ end
 
 -- Header --------------------------------------------------------------------
 
-function Widgets.Header(parent, text)
+local HEADER_ICON, HEADER_LINE_H = 18, 6
+
+-- icon (optional): a gold art name from Options/GoldArt.lua, or any texture
+-- (path or file ID, e.g. a spell icon).
+function Widgets.Header(parent, text, icon)
     local row = CreateFrame("Frame", nil, parent)
     row:SetHeight(Widgets.ROW_H)
     row.label = Style.Text(row, 14, "accent")
-    row.label:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", LABEL_X, 6)
     row.label:SetText(text)
-    row.line = row:CreateTexture(nil, "ARTWORK")
-    row.line:SetColorTexture(unpack(Style.COLORS.accent))
-    row.line:SetHeight(1)
-    row.line:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", LABEL_X, 2)
-    row.line:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -LABEL_X, 2)
+    local x = LABEL_X
+    if icon then
+        local t
+        if ns.GoldArt[icon] then
+            t = Style.Image(row, icon, "ARTWORK", HEADER_ICON, HEADER_ICON)
+        else
+            t = row:CreateTexture(nil, "ARTWORK")
+            t:SetTexture(icon)
+            t:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            t:SetSize(HEADER_ICON, HEADER_ICON)
+        end
+        t:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", LABEL_X, 6)
+        row.icon = t
+        x = LABEL_X + HEADER_ICON + 6
+    end
+    row.label:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", x, 8)
+    row.line = CreateFrame("Frame", nil, row)
+    row.line:SetHeight(HEADER_LINE_H)
+    row.line:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", LABEL_X, 1)
+    row.line:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -LABEL_X, 1)
+    Style.Slice(row.line, "HeaderLine", "ARTWORK")
     function row:Refresh() end
     function row:SetEnabled() end
     return row
