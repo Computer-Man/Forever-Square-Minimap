@@ -142,6 +142,26 @@ function Style.Image(parent, name, layer, width, height)
     return t
 end
 
+-- The gold frame's rim (RIM wide, over the window's edges) moves the window
+-- like its title bar: the same drag scripts, so the position is saved alike.
+Style.RIM = 15
+local RIM_SIDES = {
+    { "TOPLEFT", "TOPRIGHT", "height" }, { "BOTTOMLEFT", "BOTTOMRIGHT", "height" },
+    { "TOPLEFT", "BOTTOMLEFT", "width" }, { "TOPRIGHT", "BOTTOMRIGHT", "width" },
+}
+function Style.DragRim(frame, bar)
+    for _, side in ipairs(RIM_SIDES) do
+        local strip = CreateFrame("Frame", nil, frame)
+        strip:SetPoint(side[1]); strip:SetPoint(side[2])
+        if side[3] == "height" then strip:SetHeight(Style.RIM) else strip:SetWidth(Style.RIM) end
+        strip:SetFrameLevel(frame:GetFrameLevel() + 49)
+        strip:EnableMouse(true)
+        strip:RegisterForDrag("LeftButton")
+        strip:SetScript("OnDragStart", function() bar:GetScript("OnDragStart")(bar) end)
+        strip:SetScript("OnDragStop", function() bar:GetScript("OnDragStop")(bar) end)
+    end
+end
+
 -- A surface filled with a repeating tile.
 function Style.Tile(frame, name, layer)
     local t = frame:CreateTexture(nil, layer or "BACKGROUND")

@@ -437,6 +437,8 @@ local function createWindow()
     border:SetAllPoints(frame)
     border:SetFrameLevel(frame:GetFrameLevel() + 50)
     Style.Slice(border, "Frame", "OVERLAY")
+    -- Its rim moves the window, as the title bar does.
+    Style.DragRim(frame, frame.titleBar)
     -- Hiding the window (ESC, the cross) closes an open list and tells the
     -- listeners (the mail test view ends).
     frame:SetScript("OnHide", function()
