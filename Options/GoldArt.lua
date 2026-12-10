@@ -25,6 +25,7 @@ ns.GoldArt = {
     IconOpacity = { w = 36, h = 36, tw = 64, th = 64, l = 0, r = 0, t = 0, b = 0 },
     IconPosition = { w = 28, h = 36, tw = 32, th = 64, l = 0, r = 0, t = 0, b = 0 },
     IconProfiles = { w = 48, h = 36, tw = 64, th = 64, l = 0, r = 0, t = 0, b = 0 },
+    IconSlots = { w = 36, h = 36, tw = 64, th = 64, l = 0, r = 0, t = 0, b = 0 },
     IconSpeed = { w = 44, h = 36, tw = 64, th = 64, l = 0, r = 0, t = 0, b = 0 },
     IconText = { w = 22, h = 36, tw = 32, th = 64, l = 0, r = 0, t = 0, b = 0 },
     IconTheme = { w = 35, h = 36, tw = 64, th = 64, l = 0, r = 0, t = 0, b = 0 },
