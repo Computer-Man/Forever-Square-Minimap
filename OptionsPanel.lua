@@ -29,11 +29,16 @@ local Style, Widgets = ns.Style, ns.Widgets
 local Window = {}
 ns.Window = Window
 
-local WIDTH, HEIGHT = 780, 560
-local TITLE_H, NAV_W = 32, 160
-local NAV_ROW_H, NAV_TOP, NAV_BAR_W = 28, 8, 3
-local SCROLLBAR_W, WHEEL_STEP = 10, 40
-local CONTENT_W = WIDTH - NAV_W - SCROLLBAR_W
+local WIDTH, HEIGHT = 800, 580
+-- The gold frame is about 17 px thick; everything inside starts here.
+local FRAME_IN = 15
+local TITLE_H, NAV_W = 30, 170
+local NAV_ROW_H, NAV_TOP, NAV_ICON = 28, 10, 18
+local SCROLLBAR_W, WHEEL_STEP = 12, 40
+local CONTENT_W = WIDTH - 2 * FRAME_IN - NAV_W - SCROLLBAR_W
+-- Rows of the Divider art (texture pixels): tips, a plain line piece, the gem.
+local DIVIDER_TOP, DIVIDER_LINE, DIVIDER_GEM, DIVIDER_BOTTOM = { 0, 16 }, { 30, 60 }, { 90, 125 }, { 199, 215 }
+local ORNAMENT_ALPHA, ORNAMENT_W = 0.55, 130
 local PAGE_TOP, PAGE_BOTTOM, SECTION_GAP, INSET = 4, 16, 8, 16
 local BUTTON_H, BUTTON_W, BUTTON_GAP = 24, 140, 8
 local WINDOW_NAME = "ForeverSquareMinimapOptions"
@@ -97,7 +102,9 @@ end
 local function widgetFor(page, opt)
     local kind = opt.type or "slider"
     if kind == "header" then
-        local row = Widgets.Header(page, labelText(opt.label))
+        local icon = opt.icon
+        if type(icon) == "function" then icon = icon() end
+        local row = Widgets.Header(page, labelText(opt.label), icon)
         row.isSection = true
         return row
     elseif kind == "buttons" then
@@ -128,7 +135,7 @@ local function splitPages()
     local page
     for _, opt in ipairs(spec) do
         if opt.type == "tab" then
-            page = { label = opt.label, rows = {} }
+            page = { label = opt.label, icon = opt.icon, rows = {} }
             pageSpecs[#pageSpecs + 1] = page
         elseif page then
             page.rows[#page.rows + 1] = opt
@@ -137,19 +144,6 @@ local function splitPages()
 end
 
 -- The window ------------------------------------------------------------------------
-
-local function line(parent, colorKey)
-    local t = parent:CreateTexture(nil, "BORDER")
-    t:SetColorTexture(unpack(Style.COLORS[colorKey]))
-    return t
-end
-
-local function horizontalLine(parent, anchor)
-    local t = line(parent, "border")
-    t:SetHeight(1)
-    t:SetPoint(anchor .. "LEFT"); t:SetPoint(anchor .. "RIGHT")
-    return t
-end
 
 local function pageFor(i)
     if pages[i] then return pages[i] end
@@ -185,7 +179,7 @@ local function pageFor(i)
     return page
 end
 
--- Scrolling: a thin accent thumb.
+-- Scrolling: a gold thumb in a gold track.
 local function updateScrollbar()
     local scroll, thumb = frame.scroll, frame.scrollThumb
     local range, view = scroll:GetVerticalScrollRange() or 0, scroll:GetHeight() or 0
@@ -193,7 +187,7 @@ local function updateScrollbar()
     local thumbH = view * view / (view + range)
     thumb:SetHeight(thumbH)
     thumb:ClearAllPoints()
-    thumb:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", SCROLLBAR_W - 3,
+    thumb:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", SCROLLBAR_W - 2,
         -(view - thumbH) * (scroll:GetVerticalScroll() or 0) / range)
     thumb:Show()
 end
@@ -206,8 +200,7 @@ end
 
 -- Besides the wheel the thumb can be dragged, and a click on the track above
 -- or below it turns a page (reported: with a broken wheel the lower options
--- were out of reach). The thumb is a button as wide as the track, its bar
--- 2 px at the right edge, 4 px while hovered or dragged.
+-- were out of reach). Hovered or dragged, the thumb lights up.
 local function setScroll(v)
     local scroll = frame.scroll
     scroll:SetVerticalScroll(math.max(0, math.min(scroll:GetVerticalScrollRange() or 0, v)))
@@ -228,13 +221,14 @@ end
 
 local function createThumb(body)
     local thumb = CreateFrame("Button", nil, body)
-    thumb:SetWidth(SCROLLBAR_W - 3)
+    thumb:SetWidth(SCROLLBAR_W - 4)
     thumb:SetFrameLevel(body:GetFrameLevel() + 5)
-    local bar = thumb:CreateTexture(nil, "ARTWORK")
-    bar:SetColorTexture(unpack(Style.COLORS.accent))
-    bar:SetPoint("TOPRIGHT"); bar:SetPoint("BOTTOMRIGHT")
-    bar:SetWidth(2)
-    local function wide(on) bar:SetWidth((on or thumb.startY) and 4 or 2) end
+    local skin = Style.Slice(thumb, "ScrollThumb", "ARTWORK")
+    local function wide(on)
+        local v = (on or thumb.startY) and 1 or 0.8
+        skin:SetVertexColor(v, v, v)
+    end
+    wide(false)
     thumb:SetScript("OnEnter", function() wide(true) end)
     thumb:SetScript("OnLeave", function() wide(false) end)
     thumb:SetScript("OnMouseDown", function(self, button)
@@ -257,6 +251,11 @@ local function createTrack(body, scroll)
     local track = CreateFrame("Frame", nil, body)
     track:SetPoint("TOPLEFT", scroll, "TOPRIGHT", 0, 0)
     track:SetPoint("BOTTOMRIGHT", scroll, "BOTTOMRIGHT", SCROLLBAR_W, 0)
+    local groove = CreateFrame("Frame", nil, track)
+    groove:SetPoint("TOPRIGHT", track, "TOPRIGHT", -2, 0)
+    groove:SetPoint("BOTTOMRIGHT", track, "BOTTOMRIGHT", -2, 0)
+    groove:SetWidth(SCROLLBAR_W - 4)
+    Style.Slice(groove, "ScrollTrack")
     track:EnableMouse(true)
     track:EnableMouseWheel(true)
     track:SetScript("OnMouseWheel", function(_, delta) onWheel(scroll, delta) end)
@@ -287,7 +286,8 @@ local function paintNav()
     for i, b in ipairs(frame.navButtons) do
         local selected = i == current
         Style.Paint(b.text, selected and "accent" or "text")
-        b.bar:SetShown(selected)
+        b.selected:SetShown(selected)
+        if b.icon then b.icon:SetAlpha(selected and 1 or 0.6) end
     end
 end
 
@@ -298,11 +298,14 @@ local function navButton(nav, i, y)
     b:SetPoint("TOPRIGHT", nav, "TOPRIGHT", -1, -y)
     b.hover = Style.Fill(b, "hover", "ARTWORK")
     b.hover:Hide()
-    b.bar = line(b, "accent")
-    b.bar:SetPoint("TOPLEFT"); b.bar:SetPoint("BOTTOMLEFT"); b.bar:SetWidth(NAV_BAR_W)
-    b.text = Style.Text(b, 12, "text")
+    b.selected = Style.Slice(b, "NavSelected", "BORDER")
+    b.text = Style.Text(b, 13, "text")
     b.text:SetPoint("LEFT", b, "LEFT", INSET, 0)
     b.text:SetText(labelText(pageSpecs[i].label))
+    if pageSpecs[i].icon then
+        b.icon = Style.Image(b, pageSpecs[i].icon, "ARTWORK", NAV_ICON, NAV_ICON)
+        b.icon:SetPoint("RIGHT", b, "RIGHT", -INSET, 0)
+    end
     b:SetScript("OnEnter", function(self) self.hover:Show() end)
     b:SetScript("OnLeave", function(self) self.hover:Hide() end)
     b:SetScript("OnClick", function() Window.ShowPage(i) end)
@@ -340,26 +343,18 @@ local function languageRow(nav)
     frame.languageRow = row
 end
 
-local CROSS_SIZE, CROSS_ANGLE = 14, math.pi / 4
+local CLOSE_SIZE = 22
 
--- The × glyph is not in every game font, so it is drawn from two lines.
 local function closeButton(titleBar)
     local b = CreateFrame("Button", nil, titleBar)
-    b:SetSize(TITLE_H, TITLE_H)
-    b:SetPoint("RIGHT", titleBar, "RIGHT", 0, 0)
-    b.lines = {}
-    for i, angle in ipairs({ CROSS_ANGLE, -CROSS_ANGLE }) do
-        local t = line(b, "muted")
-        t:SetSize(CROSS_SIZE, 2)
-        t:SetPoint("CENTER")
-        if t.SetRotation then t:SetRotation(angle) end
-        b.lines[i] = t
-    end
-    local function paint(colorKey)
-        for _, t in ipairs(b.lines) do t:SetColorTexture(unpack(Style.COLORS[colorKey])) end
-    end
-    b:SetScript("OnEnter", function() paint("accent") end)
-    b:SetScript("OnLeave", function() paint("muted") end)
+    b:SetSize(CLOSE_SIZE, CLOSE_SIZE)
+    b:SetPoint("RIGHT", titleBar, "RIGHT", -6, 0)
+    local normal = Style.Image(b, "Close", "ARTWORK", CLOSE_SIZE, CLOSE_SIZE)
+    local hover = Style.Image(b, "CloseHover", "ARTWORK", CLOSE_SIZE, CLOSE_SIZE)
+    normal:SetPoint("CENTER"); hover:SetPoint("CENTER")
+    hover:Hide()
+    b:SetScript("OnEnter", function() hover:Show(); normal:Hide() end)
+    b:SetScript("OnLeave", function() hover:Hide(); normal:Show() end)
     b:SetScript("OnClick", function() frame:Hide() end)
     return b
 end
@@ -367,14 +362,14 @@ end
 local function createTitleBar(parent)
     local bar = CreateFrame("Frame", nil, parent)
     bar:SetHeight(TITLE_H)
-    bar:SetPoint("TOPLEFT"); bar:SetPoint("TOPRIGHT")
-    Style.Fill(bar, "panel")
-    horizontalLine(bar, "BOTTOM")
+    bar:SetPoint("TOPLEFT", parent, "TOPLEFT", FRAME_IN, -FRAME_IN)
+    bar:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -FRAME_IN, -FRAME_IN)
+    Style.Slice(bar, "TitleBar")
     bar:EnableMouse(true)
     bar:RegisterForDrag("LeftButton")
     bar:SetScript("OnDragStart", function() frame:StartMoving() end)
     bar:SetScript("OnDragStop", function() frame:StopMovingOrSizing() end)
-    local title = Style.Text(bar, 16, "text")
+    local title = Style.Text(bar, 16, "accent")
     title:SetPoint("LEFT", bar, "LEFT", INSET, 0)
     title:SetText(L.ADDON_NAME)
     local getMetadata = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
@@ -383,6 +378,29 @@ local function createTitleBar(parent)
     version:SetText("v" .. ((getMetadata and getMetadata(ADDON, "Version")) or ""))
     bar.close = closeButton(bar)
     return bar
+end
+
+-- The gold line on the navigation's right edge, its gem in the middle.
+local function divider(nav)
+    local a = ns.GoldArt.Divider
+    local w = a.w / 2
+    local function piece(rows, layer)
+        local t = nav:CreateTexture(nil, layer or "BORDER")
+        t:SetTexture(Style.ArtPath("Divider"))
+        t:SetTexCoord(0, a.w / a.tw, rows[1] / a.th, rows[2] / a.th)
+        t:SetWidth(w)
+        return t, (rows[2] - rows[1]) / 2
+    end
+    local top, topH = piece(DIVIDER_TOP)
+    top:SetPoint("TOPRIGHT", nav, "TOPRIGHT", w / 2, 0); top:SetHeight(topH)
+    local bottom, bottomH = piece(DIVIDER_BOTTOM)
+    bottom:SetPoint("BOTTOMRIGHT", nav, "BOTTOMRIGHT", w / 2, 0); bottom:SetHeight(bottomH)
+    local gem, gemH = piece(DIVIDER_GEM, "ARTWORK")
+    gem:SetPoint("RIGHT", nav, "RIGHT", w / 2, 0); gem:SetHeight(gemH)
+    local upper = piece(DIVIDER_LINE)
+    upper:SetPoint("TOP", top, "BOTTOM"); upper:SetPoint("BOTTOM", gem, "TOP")
+    local lower = piece(DIVIDER_LINE)
+    lower:SetPoint("TOP", gem, "BOTTOM"); lower:SetPoint("BOTTOM", bottom, "TOP")
 end
 
 local function createWindow()
@@ -394,23 +412,31 @@ local function createWindow()
     frame:SetMovable(true)
     frame:SetClampedToScreen(true)
     frame:EnableMouse(true)
-    Style.Fill(frame, "bg")
-    Style.Border(frame)
+    Style.Tile(frame, "Background")
     frame.titleBar = createTitleBar(frame)
     local nav = CreateFrame("Frame", nil, frame)
     nav:SetWidth(NAV_W)
-    Style.Fill(nav, "panel")
-    local edge = line(nav, "border")
-    edge:SetPoint("TOPRIGHT"); edge:SetPoint("BOTTOMRIGHT"); edge:SetWidth(1)
+    Style.Tile(nav, "NavBackground")
+    divider(nav)
     nav:SetPoint("TOPLEFT", frame.titleBar, "BOTTOMLEFT", 0, 0)
-    nav:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
+    nav:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", FRAME_IN, FRAME_IN)
     frame.navButtons = {}
     for i in ipairs(pageSpecs) do navButton(nav, i, NAV_TOP + (i - 1) * NAV_ROW_H) end
     languageRow(nav)
+    local ornament = Style.Image(nav, "NavOrnament", "BORDER")
+    local a = ns.GoldArt.NavOrnament
+    ornament:SetSize(ORNAMENT_W, ORNAMENT_W * a.h / a.w)
+    ornament:SetPoint("BOTTOM", frame.languageRow, "TOP", 0, 16)
+    ornament:SetAlpha(ORNAMENT_ALPHA)
     local body = CreateFrame("Frame", nil, frame)
     body:SetPoint("TOPLEFT", frame.titleBar, "BOTTOMLEFT", NAV_W, 0)
-    body:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+    body:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -FRAME_IN, FRAME_IN)
     createScroll(body)
+    -- The gold frame lies over everything; it takes no clicks.
+    local border = CreateFrame("Frame", nil, frame)
+    border:SetAllPoints(frame)
+    border:SetFrameLevel(frame:GetFrameLevel() + 50)
+    Style.Slice(border, "Frame", "OVERLAY")
     -- Hiding the window (ESC, the cross) closes an open list and tells the
     -- listeners (the mail test view ends).
     frame:SetScript("OnHide", function()

@@ -31,6 +31,7 @@ PlayerArrow.lua
 Themes.lua
 ThemeArt.lua
 SquareMinimap.lua
+Options\GoldArt.lua
 Options\Style.lua
 Options\Widgets.lua
 OptionsPanel.lua

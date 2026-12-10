@@ -10,10 +10,12 @@ rm -rf "$TARGET"
 mkdir -p "$TARGET"
 # Files listed in the TOC, the TOC itself and the media (our icons; the
 # themes' backdrops, ornaments and fonts with their licence in the embedded
-# LibForeverThemes); nothing else ships.
+# LibForeverThemes, the options window's gold art); nothing else ships.
 cp "$HERE/ForeverSquareMinimap.toc" "$TARGET/"
 mkdir -p "$TARGET/Media" "$TARGET/Libs/LibForeverThemes"
 cp "$HERE"/Media/*.tga "$TARGET/Media/"
+mkdir -p "$TARGET/Media/Gold"
+cp "$HERE"/Media/Gold/*.tga "$TARGET/Media/Gold/"
 cp -r "$HERE/Libs/LibForeverThemes/Media" "$TARGET/Libs/LibForeverThemes/"
 grep -v '^\s*#' "$HERE/ForeverSquareMinimap.toc" | grep -v '^\s*$' | tr -d '\r' | while read -r f; do
     f="${f//\\//}"

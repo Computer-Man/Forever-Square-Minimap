@@ -37,7 +37,7 @@ local function hubText(key) return function() return LibForeverThemes.Text(key, 
 
 local function themeSection()
     return {
-        { type = "header", label = "SECTION_THEME" },
+        { type = "header", label = "SECTION_THEME", icon = "IconTheme" },
         { type = "select", label = "OPT_THEME", hint = "HINT_THEME",
           choices = function()
               local list = {}
@@ -146,6 +146,8 @@ end
 
 local HEADERS = { zone = "OPT_INFO_ZONE", server = "OPT_INFO_SERVER", ["local"] = "OPT_INFO_LOCAL", perf = "OPT_PERF",
     coords = "OPT_INFO_COORDS" }
+local HEADER_ICONS = { zone = "IconMap", server = "IconBlizzard", ["local"] = "IconFading",
+    perf = "IconSpeed", coords = "IconPosition" }
 
 local function choicesOf(values, prefix)
     return function()
@@ -161,7 +163,7 @@ local function mailSection()
     local function get(field) return function() return Mail.Get(field) end end
     local function set(field) return function(v) Mail.Set(field, v) end end
     return {
-        { type = "header", label = "OPT_MAIL" },
+        { type = "header", label = "OPT_MAIL", icon = "IconMail" },
         { type = "check", label = "OPT_PERF_SHOW", get = get("show"), set = set("show") },
         { type = "check", label = "OPT_MAIL_PREVIEW", get = function() return Mail.preview end,
           set = function(v) Mail.SetPreview(v) end },
@@ -183,7 +185,7 @@ local function fadeSection()
     local function get(field) return function() return Fade.Get(field) end end
     local function set(field) return function(v) Fade.Set(field, v) end end
     return {
-        { type = "header", label = "OPT_FADE" },
+        { type = "header", label = "OPT_FADE", icon = "IconOpacity" },
         { label = "OPT_FADE_ALPHA", min = 0, max = 100, step = 5, unit = "%", get = get("alpha"), set = set("alpha") },
         { label = "OPT_FADE_COMBAT", min = 0, max = 100, step = 5, unit = "%",
           get = get("combatAlpha"), set = set("combatAlpha") },
@@ -195,7 +197,7 @@ local function infoSection(kind)
     local function get(field) return function() return Infos.Get(kind, field) end end
     local function set(field) return function(v) Infos.Set(kind, field, v) end end
     local items = {
-        { type = "header", label = HEADERS[kind] },
+        { type = "header", label = HEADERS[kind], icon = HEADER_ICONS[kind] },
         { type = "check", label = "OPT_PERF_SHOW", get = get("show"), set = set("show") },
     }
     if kind == "zone" then
@@ -240,7 +242,7 @@ end
 
 local function generalTab()
     local Button = ns.MinimapButton
-    local items = { { type = "tab", label = "TAB_GENERAL" } }
+    local items = { { type = "tab", label = "TAB_GENERAL", icon = "IconGeneral" } }
     add(items, themeSection())
     add(items, {
         {
@@ -254,13 +256,13 @@ local function generalTab()
             get = function() return ns.Locale.Setting() end,
             set = function(v) ns.Locale.Set(v) end,
         },
-        { type = "header", label = "OPT_BUTTON" },
+        { type = "header", label = "OPT_BUTTON", icon = "IconMinimap" },
         { type = "check", label = "OPT_BUTTON_SHOW",
           get = function() return Button.Get("show") end, set = function(v) Button.Set("show", v) end },
     })
     add(items, fadeSection())
     add(items, {
-        { type = "header", label = "OPT_PROFILE" },
+        { type = "header", label = "OPT_PROFILE", icon = "IconProfiles" },
         {
             type = "select",
             label = "OPT_PROFILE_ACTIVE",
@@ -290,8 +292,8 @@ local function mapTab()
     local reachX = math.max(600, math.ceil(UIParent:GetWidth() or 0))
     local reachY = math.max(600, math.ceil(UIParent:GetHeight() or 0))
     return {
-        { type = "tab", label = "TAB_MAP" },
-        { type = "header", label = "OPT_MAP" },
+        { type = "tab", label = "TAB_MAP", icon = "IconMap" },
+        { type = "header", label = "OPT_MAP", icon = "IconMap" },
         { label = "OPT_SIZE", min = C.minSize, max = C.maxSize, step = 1, unit = "px",
           get = function() return num("size", C.defaultSize) end,
           set = function(v) ns.api.ApplySize(v) end },
@@ -307,7 +309,7 @@ local function mapTab()
         { label = "OPT_ICON_SCALE", min = 50, max = 200, step = 10, unit = "%",
           get = function() return ns.PlayerArrow.Icons() or 100 end, set = function(v) ns.PlayerArrow.SetIcons(v) end },
 
-        { type = "header", label = "OPT_BORDER" },
+        { type = "header", label = "OPT_BORDER", icon = "IconBorder" },
         {
             type = "select",
             label = "OPT_BORDER_STYLE",
@@ -336,8 +338,8 @@ end
 -- Zone and the clocks; the size of all texts at the top.
 local function textsTab()
     local items = {
-        { type = "tab", label = "TAB_TEXTS" },
-        { type = "header", label = "OPT_INFO_ALL" },
+        { type = "tab", label = "TAB_TEXTS", icon = "IconText" },
+        { type = "header", label = "OPT_INFO_ALL", icon = "IconText" },
         { label = "OPT_INFO_SCALE", min = 50, max = 200, step = 5, unit = "%",
           get = function() return Infos.Scale() end, set = function(v) Infos.SetScale(v) end },
         { type = "select", label = "OPT_CLOCK",
@@ -351,13 +353,13 @@ local function textsTab()
 end
 
 local function perfTab()
-    local items = { { type = "tab", label = "TAB_PERF" } }
+    local items = { { type = "tab", label = "TAB_PERF", icon = "IconSpeed" } }
     for _, kind in ipairs({ "perf", "coords" }) do add(items, infoSection(kind)) end
     return items
 end
 
 local function mailTab()
-    local items = { { type = "tab", label = "TAB_MAIL" } }
+    local items = { { type = "tab", label = "TAB_MAIL", icon = "IconMail" } }
     add(items, mailSection())
     return items
 end
@@ -370,12 +372,12 @@ local BUTTON_HEADERS = { tracking = "OPT_BTN_TRACKING", calendar = "OPT_BTN_CALE
 
 local function buttonsTab()
     local Buttons = ns.Buttons
-    local items = { { type = "tab", label = "TAB_BUTTONS" } }
+    local items = { { type = "tab", label = "TAB_BUTTONS", icon = "IconButtons" } }
     for _, kind in ipairs(Buttons.KINDS) do
         local function get(field) return function() return Buttons.Get(kind, field) end end
         local function set(field) return function(v) Buttons.Set(kind, field, v) end end
         add(items, {
-            { type = "header", label = BUTTON_HEADERS[kind] },
+            { type = "header", label = BUTTON_HEADERS[kind], icon = "IconButtons" },
             { type = "check", label = "OPT_PERF_SHOW", get = get("show"), set = set("show") },
         })
         if kind == "compartment" then
