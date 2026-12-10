@@ -307,6 +307,14 @@ local function mapTab()
         { label = "OPT_ICON_SCALE", min = 50, max = 200, step = 10, unit = "%",
           get = function() return ns.PlayerArrow.Icons() or 100 end, set = function(v) ns.PlayerArrow.SetIcons(v) end },
 
+        { type = "header", label = "OPT_ADDON_BUTTONS" },
+        { type = "check", label = "OPT_SLOTS",
+          get = function() return DB().slotButtons end,
+          set = function(v) DB().slotButtons = v; ns.Slots.Apply() end },
+        { type = "check", label = "OPT_SLOTS_SIZE",
+          get = function() return DB().sizeButtons end,
+          set = function(v) DB().sizeButtons = v; ns.Slots.Apply() end },
+
         { type = "header", label = "OPT_BORDER" },
         {
             type = "select",

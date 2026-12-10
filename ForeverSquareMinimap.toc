@@ -26,6 +26,7 @@ Mail.lua
 Buttons.lua
 DayNight.lua
 Compartment.lua
+Slots.lua
 Fade.lua
 PlayerArrow.lua
 Themes.lua
